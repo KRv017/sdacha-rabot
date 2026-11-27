@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142336">
+  <meta name="description" content="Распределение студентов по времени сдачи домашних и лабораторных работ по двум Excel-файлам.">
+  <title>Расписание сдачи работ</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./zip.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="wrap brand">
+      <span class="brand-mark" aria-hidden="true">▦</span>
+      <span>Расписание сдачи работ</span>
+      <span class="file-badge">Excel · .xlsx</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <h1>Распределение студентов</h1>
+      <p>Загрузите заявки и шаблон расписания. Сайт подберёт каждому студенту один слот из указанных им вариантов.</p>
+    </section>
+    <section class="uploads" aria-label="Файлы Excel">
+      <div class="upload">
+        <span class="doc-icon blue" aria-hidden="true">▤</span>
+        <div class="upload-copy">
+          <h2>Заявки студентов</h2>
+          <p>ФИО, группа, доступное время и работа</p>
+        </div>
+        <label class="picker">
+          <input id="requests-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Выбрать Excel с заявками студентов">
+          <span>Выбрать файл</span>
+        </label>
+        <p class="filename" id="requests-name" aria-live="polite" hidden></p>
+      </div>
+      <div class="upload">
+        <span class="doc-icon gold" aria-hidden="true">▥</span>
+        <div class="upload-copy">
+          <h2>Шаблон расписания</h2>
+          <p>ДЗ и текучка слева, лабораторные справа</p>
+        </div>
+        <label class="picker">
+          <input id="template-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Выбрать Excel с шаблоном расписания">
+          <span>Выбрать файл</span>
+        </label>
+        <p class="filename" id="template-name" aria-live="polite" hidden></p>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button id="run" class="primary" type="button" disabled>Распределить студентов</button>
+      <button id="demo" class="secondary" type="button">Запустить пример</button>
+      <details class="guide">
+        <summary>Формат файлов</summary>
+        <div class="guide-body">
+          <p>В заявках укажите доступное время списком, например <strong>09:00, 09:40</strong>, или диапазоном <strong>09:00–10:00</strong>. Слоты, указанные в разных строках с одинаковыми ФИО и группой, объединяются.</p>
+          <p>В шаблоне нужны четыре столбца для каждого блока в порядке «ФИО», «Группа», «Работа», «Время». Используйте заголовки «ДЗ» и «Лабораторная» для распознавания блоков.</p>
+          <div class="sample-links"><a href="./demo-requests.xlsx" download="Заявки_пример.xlsx">Пример заявок</a><a href="./demo-template.xlsx" download="Шаблон_расписания.xlsx">Пустой шаблон как на фото</a></div>
+        </div>
+      </details>
+    </div>
+    <p id="notice" class="notice" role="alert" hidden></p>
+
+    <section class="results" aria-labelledby="results-title">
+      <div class="result-head">
+        <div>
+          <h2 id="results-title">Расписание</h2>
+          <p id="summary" role="status">Предпросмотр шаблона</p>
+        </div>
+        <button id="download" class="export" type="button" disabled>Скачать Excel</button>
+      </div>
+      <div class="schedule-grid">
+        <section class="lane homework" aria-labelledby="homework-title">
+          <div class="lane-title"><h3 id="homework-title">ДЗ и текучка</h3><span id="homework-count"></span></div>
+          <div class="table-scroll">
+            <table aria-labelledby="homework-title">
+              <thead><tr><th scope="col">ФИО</th><th scope="col">Группа</th><th scope="col">Работа</th><th scope="col">Время</th></tr></thead>
+              <tbody id="homework-body"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="lane lab" aria-labelledby="lab-title">
+          <div class="lane-title"><h3 id="lab-title">Лабораторные</h3><span id="lab-count"></span></div>
+          <div class="table-scroll">
+            <table aria-labelledby="lab-title">
+              <thead><tr><th scope="col">ФИО</th><th scope="col">Группа</th><th scope="col">Работа</th><th scope="col">Время</th></tr></thead>
+              <tbody id="lab-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <section id="unassigned" class="unassigned" hidden aria-labelledby="unassigned-title">
+        <h3 id="unassigned-title">Без записи <span id="unassigned-count"></span></h3>
+        <ul id="unassigned-list"></ul>
+      </section>
+      <details id="issues" class="issues" hidden>
+        <summary id="issues-title">Строки для проверки</summary>
+        <ul id="issues-list"></ul>
+      </details>
+    </section>
+    <footer>Файлы обрабатываются в браузере.</footer>
+  </main>
+</body>
+</html>
