@@ -1,11 +1,15 @@
-import { distribute, groups, requests } from './schedule.js';
+import { distribute, filterPrevious, groups, requests } from './schedule.js';
 import { exportSchedule, readSlots, sourceSheet, templateSheet } from './excel.js';
 
 const byId = id => document.getElementById(id);
 const form = {
   requests: { input: byId('requests-file'), name: byId('requests-name') },
-  template: { input: byId('template-file'), name: byId('template-name') }
+  template: { input: byId('template-file'), name: byId('template-name') },
+  previous: { input: byId('previous-file'), name: byId('previous-name') }
 };
+const previousSelection = byId('previous-selection');
+const clearPrevious = byId('clear-previous');
+const limitInputs = groups.map(kind => [kind, byId('limit-' + kind)]);
 const run = byId('run');
 const demo = byId('demo');
 const download = byId('download');
@@ -24,6 +28,8 @@ function sync() {
   demo.disabled = busy;
   download.disabled = busy || !current;
   for (const { input } of Object.values(form)) input.disabled = busy;
+  for (const [, input] of limitInputs) input.disabled = busy;
+  clearPrevious.disabled = busy;
 }
 
 function appendRow(body, values) {
@@ -66,6 +72,7 @@ function render(slots, assigned = new Map(), meta = null) {
   summary.textContent = meta
     ? (meta.demo ? 'Демонстрация · ' : '') + 'Распределено ' + assigned.size + ' из ' + meta.total
       + (meta.already ? ' · Уже в шаблоне ' + meta.already : '')
+      + (meta.excluded ? ' · Из прошлого расписания исключено ' + meta.excluded : '')
     : slots.length ? 'Предпросмотр шаблона примера' : 'Загрузите файлы или запустите пример.';
   const unassigned = meta?.unassigned || [];
   byId('unassigned').hidden = !unassigned.length;
@@ -99,16 +106,38 @@ async function calculate(useExample) {
   sync();
   byId('summary').textContent = 'Подбираем подходящие слоты…';
   try {
+    const limits = Object.fromEntries(limitInputs.map(([kind, input]) => {
+      const value = input.value === '' ? Infinity : Number(input.value);
+      if (input.validity.badInput || (input.value !== '' && (!Number.isSafeInteger(value) || value < 1))) {
+        throw new Error('Введи целое число мест на группу от 1 или оставь поле пустым.');
+      }
+      return [kind, value];
+    }));
     const [source, template] = await Promise.all(useExample
       ? [exampleFile('./demo-requests.xlsx'), exampleTemplate]
       : [form.requests.input.files[0].arrayBuffer(), form.template.input.files[0].arrayBuffer()]);
     const [sourceData, sheet] = await Promise.all([sourceSheet(source), templateSheet(template)]);
     const { people, issues } = requests(sourceData);
     const { slots, booked } = readSlots(sheet);
-    const remaining = people.filter(person => !booked.has(person.id));
-    const { assigned, unassigned } = distribute(remaining, slots);
+    const previousFile = form.previous.input.files[0];
+    let previous = [];
+    if (previousFile) {
+      try {
+        previous = readSlots(await templateSheet(await previousFile.arrayBuffer())).slots;
+      } catch (error) {
+        throw new Error('Прошлое расписание: ' + error.message);
+      }
+    }
+    const available = people.filter(person => !booked.has(person.id));
+    const remaining = filterPrevious(available, previous);
+    const { assigned, unassigned } = distribute(remaining, slots, Math.random, limits);
     current = { sheet, assigned, demo: useExample };
-    render(slots, assigned, { total: remaining.length, already: people.length - remaining.length, unassigned, issues, demo: useExample });
+    render(slots, assigned, {
+      total: remaining.length,
+      already: people.length - available.length,
+      excluded: available.length - remaining.length,
+      unassigned, issues, demo: useExample
+    });
   } catch (error) {
     render(previewSlots);
     describeError(error);
@@ -118,17 +147,28 @@ async function calculate(useExample) {
   }
 }
 
+function resetResult() {
+  current = null;
+  notice.hidden = true;
+  render(previewSlots);
+  sync();
+}
+
 for (const { input, name } of Object.values(form)) {
   input.addEventListener('change', () => {
     const file = input.files[0];
     name.hidden = !file;
     name.textContent = file?.name || '';
-    current = null;
-    notice.hidden = true;
-    render(previewSlots);
-    sync();
+    previousSelection.hidden = !form.previous.input.files.length;
+    resetResult();
   });
 }
+clearPrevious.addEventListener('click', () => {
+  form.previous.input.value = '';
+  form.previous.input.dispatchEvent(new Event('change'));
+  form.previous.input.focus();
+});
+for (const [, input] of limitInputs) input.addEventListener('input', resetResult);
 run.addEventListener('click', () => calculate(false));
 demo.addEventListener('click', () => calculate(true));
 download.addEventListener('click', async () => {

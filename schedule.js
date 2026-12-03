@@ -1,6 +1,8 @@
 export const clean = (value) => String(value ?? '').trim().replace(/\s+/g, ' ');
 export const key = (value) => clean(value).toLowerCase().replaceAll('ё', 'е').replace(/[‑–—−]/g, '-');
 export const groups = ['homework', 'lab'];
+export const groupId = value => key(value).replace(/\s/g, '');
+export const studentId = (name, group) => key(name) + '\u001f' + groupId(group);
 
 const point = String.raw`(?:[01]?\d|2[0-3])[:.][0-5]\d|24[:.]00`;
 const timePattern = new RegExp('(?<![\\d:.])(' + point + ')(?:\\s*(?:[-–—−]|до)\\s*(' + point + '))?(?![\\d:.])', 'gi');
@@ -68,7 +70,7 @@ export function requests(sheet) {
       issues.push({ ...entry, reason: 'Укажите ФИО и группу.' });
       continue;
     }
-    const personId = key(name) + '\u001f' + key(group).replace(/\s/g, '');
+    const personId = studentId(name, group);
     const item = people.get(personId) ?? { ...entry, id: personId, options: [] };
     people.set(personId, item);
     const kind = category(work);
@@ -97,7 +99,121 @@ function shuffle(items, random) {
   return copy;
 }
 
-export function distribute(people, slots, random = Math.random) {
+function connect(from, to, capacity) {
+  const forward = { to, capacity };
+  const reverse = { to: from, capacity: 0, reverse: forward };
+  forward.reverse = reverse;
+  from.push(forward);
+  to.push(reverse);
+  return forward;
+}
+
+function assignOne(start, end) {
+  const queue = [start];
+  const previous = new Map([[start, null]]);
+  for (let index = 0; index < queue.length; index++) {
+    for (const edge of queue[index]) {
+      if (!edge.capacity || previous.has(edge.to)) continue;
+      previous.set(edge.to, edge);
+      if (edge.to === end) {
+        for (let step = end; step !== start;) {
+          const used = previous.get(step);
+          used.capacity--;
+          used.reverse.capacity++;
+          step = used.reverse.to;
+        }
+        return true;
+      }
+      queue.push(edge.to);
+    }
+  }
+  return false;
+}
+
+export function filterPrevious(people, slots) {
+  const prior = new Set(slots.filter(slot => slot.name && slot.group)
+    .map(slot => slot.kind + ':' + studentId(slot.name, slot.group)));
+  return people.flatMap(person => {
+    const options = person.options.filter(option => !prior.has(option.kind + ':' + person.id));
+    return options.length || !person.options.length ? [{ ...person, options }] : [];
+  });
+}
+
+const quotaKey = (kind, group) => kind + ':' + groupId(group);
+
+function matchSlots(people, slots, candidates, quotas, restrictions, separateKinds) {
+  const source = [];
+  const sink = [];
+  const groupNodes = new Map();
+  const slotNodes = new Map();
+  const choices = [];
+  for (const slot of slots) {
+    if (slot.occupied) continue;
+    const node = [];
+    slotNodes.set(slot.id, node);
+    connect(node, sink, 1);
+  }
+
+  for (const person of people) {
+    const personNodes = new Map();
+    for (const match of candidates.get(person.id)) {
+      const kind = match.slot.kind;
+      if (restrictions.has(person.id) && restrictions.get(person.id) !== kind) continue;
+      const bucket = separateKinds ? kind : 'all';
+      if (!personNodes.has(bucket)) {
+        const node = [];
+        personNodes.set(bucket, node);
+        const quota = quotaKey(kind, person.group);
+        if (quotas.has(quota)) {
+          if (!groupNodes.has(quota)) {
+            const groupNode = [];
+            groupNodes.set(quota, groupNode);
+            connect(source, groupNode, quotas.get(quota));
+          }
+          connect(groupNodes.get(quota), node, 1);
+        } else {
+          connect(source, node, 1);
+        }
+      }
+      choices.push({ match, edge: connect(personNodes.get(bucket), slotNodes.get(match.slot.id), 1) });
+    }
+  }
+
+  while (assignOne(source, sink)) {
+    // Each successful path assigns one more place.
+  }
+  return choices.filter(({ edge }) => edge.capacity === 0).map(({ match }) => match);
+}
+
+function bestUniqueMatches(people, slots, candidates, quotas) {
+  const pending = [new Map()];
+  const upperBound = people.filter(person => candidates.get(person.id).length).length;
+  let best = new Map();
+
+  while (pending.length && best.size < upperBound) {
+    const restrictions = pending.pop();
+    const matches = matchSlots(people, slots, candidates, quotas, restrictions, quotas.size > 0);
+    if (matches.length <= best.size) continue;
+    const unique = new Map();
+    let conflict;
+    for (const match of matches) {
+      const old = unique.get(match.person.id);
+      if (old) conflict ??= [old, match];
+      else unique.set(match.person.id, match);
+    }
+    if (unique.size > best.size) best = unique;
+    if (conflict && matches.length > best.size) {
+      // A valid assignment uses at most one of the two categories for this student.
+      // Solving each restriction preserves the maximum when both rules interact.
+      for (const { person, slot } of [...conflict].reverse()) {
+        pending.push(new Map(restrictions).set(person.id, slot.kind));
+      }
+    }
+  }
+  return best;
+}
+
+export function distribute(people, slots, random = Math.random, limits = {}) {
   const candidates = new Map(people.map(person => [person.id, shuffle(slots.flatMap(slot => {
     if (slot.occupied) return [];
     const options = person.options.filter(option => option.kind === slot.kind
@@ -106,41 +222,38 @@ export function distribute(people, slots, random = Math.random) {
     const option = options[Math.floor(random() * options.length)];
     return [{ slot, person, work: option.work }];
   }), random)]));
-  const assigned = new Map();
-  const placed = new Set();
-
-  // Search alternating paths so an earlier draw can move to another eligible slot.
-  for (const person of shuffle(people, random)) {
-    const queue = [person.id];
-    const previous = new Map([[person.id, null]]);
-    const visited = new Set();
-    let free = null;
-    for (let i = 0; i < queue.length && !free; i++) {
-      for (const edge of candidates.get(queue[i])) {
-        if (visited.has(edge.slot.id)) continue;
-        visited.add(edge.slot.id);
-        const current = assigned.get(edge.slot.id);
-        if (!current) {
-          free = edge;
-          break;
-        }
-        if (!previous.has(current.person.id)) {
-          previous.set(current.person.id, edge);
-          queue.push(current.person.id);
-        }
-      }
+  const quotas = new Map();
+  for (const person of people) {
+    for (const kind of groups) {
+      if (Number.isFinite(limits[kind])) quotas.set(quotaKey(kind, person.group), limits[kind]);
     }
-    if (!free) continue;
-    placed.add(person.id);
-    for (let edge = free; edge; edge = previous.get(edge.person.id)) assigned.set(edge.slot.id, edge);
+  }
+  for (const slot of slots) {
+    if (!slot.occupied || !slot.group) continue;
+    const quota = quotaKey(slot.kind, slot.group);
+    if (quotas.has(quota)) quotas.set(quota, Math.max(0, quotas.get(quota) - 1));
+  }
+
+  const placed = bestUniqueMatches(shuffle(people, random), slots, candidates, quotas);
+  const assigned = new Map();
+  const remainingQuota = new Map(quotas);
+  for (const match of placed.values()) {
+    assigned.set(match.slot.id, match);
+    const quota = quotaKey(match.slot.kind, match.person.group);
+    if (remainingQuota.has(quota)) remainingQuota.set(quota, remainingQuota.get(quota) - 1);
   }
 
   return {
     assigned,
-    unassigned: people.filter(person => !placed.has(person.id)).map(person => ({
-      ...person,
-      reason: !person.options.length ? 'В заявке нужно исправить данные.'
-        : candidates.get(person.id).length ? 'Подходящие слоты заняты.' : 'По указанному времени нет свободных подходящих слотов.'
-    }))
+    unassigned: people.filter(person => !placed.has(person.id)).map(person => {
+      const options = candidates.get(person.id);
+      let reason = 'Подходящие слоты заняты.';
+      if (!person.options.length) reason = 'В заявке нужно исправить данные.';
+      else if (!options.length) reason = 'По указанному времени нет свободных подходящих слотов.';
+      else if (options.every(({ slot }) => remainingQuota.get(quotaKey(slot.kind, person.group)) === 0)) {
+        reason = 'Достигнут лимит для группы по выбранному виду работ.';
+      }
+      return { ...person, reason };
+    })
   };
 }

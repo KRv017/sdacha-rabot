@@ -50,6 +50,33 @@
       </div>
     </section>
 
+    <section class="uploads options" aria-label="Дополнительные настройки">
+      <div class="upload option">
+        <div class="upload-copy">
+          <h2>Прошлое расписание</h2>
+          <p>Необязательно. Исключает повторную запись на тот же вид работ.</p>
+        </div>
+        <label class="picker">
+          <input id="previous-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Выбрать Excel с прошлым расписанием">
+          <span>Выбрать файл</span>
+        </label>
+        <div class="previous-selection" id="previous-selection" hidden>
+          <p class="filename" id="previous-name" aria-live="polite" hidden></p>
+          <button id="clear-previous" class="secondary" type="button">Убрать файл</button>
+        </div>
+      </div>
+      <div class="upload option">
+        <div class="upload-copy">
+          <h2>Мест на группу</h2>
+          <p id="limit-help">Пустое поле — без лимита для этого вида работ.</p>
+        </div>
+        <div class="group-limits">
+          <label>ДЗ <input id="limit-homework" type="number" min="1" step="1" inputmode="numeric" placeholder="Любое" aria-describedby="limit-help"></label>
+          <label>Лабораторные <input id="limit-lab" type="number" min="1" step="1" inputmode="numeric" placeholder="Любое" aria-describedby="limit-help"></label>
+        </div>
+      </div>
+    </section>
+
     <div class="actions">
       <button id="run" class="primary" type="button" disabled>Распределить студентов</button>
       <button id="demo" class="secondary" type="button">Запустить пример</button>

@@ -73,6 +73,14 @@ td.empty { color: #647689; }
 .unassigned li, .issues li { padding: 3px 0; font-size: .9375rem; }
 .issues summary { padding: 0; }
 footer { color: #4b6078; padding-block: 16px 32px; font-size: .875rem; }
+.options { margin-top: 14px; }
+.option { grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
+.previous-selection { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.group-limits { display: flex; flex-wrap: wrap; gap: 12px; }
+.group-limits label { display: grid; gap: 4px; font-size: .875rem; }
+.group-limits input { width: 100%; max-width: 108px; padding: 9px 10px; min-height: 42px; border: 1px solid #c9d5e3; border-radius: 8px; font: inherit; color: inherit; }
+.group-limits input:focus-visible { outline: 3px solid #3870ca; outline-offset: 2px; }
 @media (max-width: 1060px) { .wrap { width: calc(100% - 44px); } .upload { grid-template-columns: auto 1fr; } .picker { grid-column: 2; justify-self: start; } }
 @media (max-width: 845px) { .schedule-grid { grid-template-columns: 1fr; } .intro { margin-top: 35px; } }
 @media (max-width: 580px) { .wrap { width: calc(100% - 28px); } .uploads { grid-template-columns: 1fr; } .results { padding: 12px; } .guide { margin-left: 0; } .intro { margin-top: 29px; } .upload { padding: 13px; } .export { padding-inline: 10px; } }
+@media (max-width: 1060px) { .option { grid-template-columns: 1fr; } .option .picker { grid-column: 1; } }

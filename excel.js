@@ -1,4 +1,4 @@
-import { category, clean, isGroup, isName, isTime, key, times, timeLabel } from './schedule.js';
+import { clean, isGroup, isName, isTime, key, studentId, times, timeLabel } from './schedule.js';
 
 const localChildren = (node, name) => Array.from(node.children).filter(child => child.localName === name);
 const child = (node, name) => localChildren(node, name)[0];
@@ -146,7 +146,7 @@ export function readSlots(sheet) {
       const fields = [columns.name, columns.group, columns.work];
       if (fields.some(col => col === columns.time)) throw new Error('В шаблоне пересекаются столбцы с данными и временем.');
       const [name, group, work] = fields.map(col => clean(row.cells[col]?.value));
-      if (name && group) booked.add(key(name) + '\u001f' + key(group).replace(/\s/g, ''));
+      if (name && group) booked.add(studentId(name, group));
       const occupied = fields.some(col => clean(row.cells[col]?.value) !== '' || row.cells[col]?.formula);
       slots.push({
         ...time[0], id: kind + ':' + row.number, kind, row, columns, occupied, name, group, work,
